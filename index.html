@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phrasal Verb Sorting Game</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --separable-color: #2ecc71;
+            --inseparable-color: #e74c3c;
+            --bg: #f5f7fa;
+            --text: #2c3e50;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+            max-width: 600px;
+        }
+
+        h1 { margin-bottom: 5px; color: var(--primary); }
+        p { margin: 5px 0; font-size: 1.1rem; }
+
+        .game-container {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Draggable Items Bank */
+        .item-bank {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            min-height: 60px;
+        }
+
+        .verb-card {
+            background-color: var(--primary);
+            color: white;
+            padding: 10px 15px;
+            border-radius: 20px;
+            cursor: grab;
+            font-weight: bold;
+            user-select: none;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        .verb-card:active { cursor: grabbing; }
+        .verb-card.dragging { opacity: 0.5; }
+
+        /* Drop Zones */
+        .zones-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 600px) {
+            .zones-container { grid-template-columns: 1fr; }
+        }
+
+        .zone {
+            background: white;
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            padding: 20px;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            transition: background-color 0.2s, border-color 0.2s;
+        }
+
+        .zone h2 {
+            margin-top: 0;
+            text-align: center;
+            font-size: 1.3rem;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .zone#separable { border-color: var(--separable-color); }
+        .zone#separable h2 { color: var(--separable-color); }
+        .zone#inseparable { border-color: var(--inseparable-color); }
+        .zone#inseparable h2 { color: var(--inseparable-color); }
+
+        .zone.drag-over { background-color: #f0fdf4; border-style: solid; }
+        .zone#inseparable.drag-over { background-color: #fef2f2; }
+
+        /* Feedback UI */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        button {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px 25px;
+            border-radius: 5px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        button:hover { filter: brightness(0.9); }
+        
+        #score-msg {
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-top: 10px;
+            height: 25px;
+        }
+
+        .correct { background-color: #2ecc71 !important; border: 2px solid #27ae60; }
+        .incorrect { background-color: #e74c3c !important; border: 2px solid #c0392b; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Phrasal Verb Sorting Game</h1>
+        <p>Drag each phrasal verb into the correct box: <strong>Separable</strong> or <strong>Inseparable</strong>.</p>
+    </header>
+
+    <div class="game-container">
+        <div class="item-bank" id="item-bank">
+            </div>
+
+        <div class="zones-container">
+            <div class="zone" id="separable" data-type="separable">
+                <h2>Separable</h2>
+            </div>
+            <div class="zone" id="inseparable" data-type="inseparable">
+                <h2>Inseparable</h2>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="check-btn">Check Answers</button>
+            <button id="reset-btn">Reset</button>
+        </div>
+
+        <div id="score-msg"></div>
+    </div>
+
+    <script>
+        // Exercise Data
+        const verbs = [
+            { text: "Turn off (the TV)", type: "separable" },
+            { text: "Look for (keys)", type: "inseparable" },
+            { text: "Pick up (trash)", type: "separable" },
+            { text: "Run into (a friend)", type: "inseparable" },
+            { text: "Put away (clothes)", type: "separable" },
+            { text: "Take care of (a pet)", type: "inseparable" },
+            { text: "Throw out (garbage)", type: "separable" },
+            { text: "Get on (the bus)", type: "inseparable" }
+        ];
+
+        const itemBank = document.getElementById('item-bank');
+        const zones = document.querySelectorAll('.zone');
+        const checkBtn = document.getElementById('check-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const scoreMsg = document.getElementById('score-msg');
+
+        // Initialize Game
+        function initGame() {
+            itemBank.innerHTML = '';
+            scoreMsg.textContent = '';
+            zones.forEach(zone => {
+                // Keep only the H2 tag, remove cards
+                const title = zone.querySelector('h2');
+                zone.innerHTML = '';
+                zone.appendChild(title);
+            });
+
+            // Shuffle verbs
+            const shuffled = [...verbs].sort(() => Math.random() - 0.5);
+
+            // Create cards
+            shuffled.forEach((verb, index) => {
+                const card = document.createElement('div');
+                card.className = 'verb-card';
+                card.draggable = true;
+                card.id = `card-${index}`;
+                card.textContent = verb.text;
+                card.setAttribute('data-answer', verb.type);
+                
+                // Drag Events
+                card.addEventListener('dragstart', () => card.classList.add('dragging'));
+                card.addEventListener('dragend', () => card.classList.remove('dragging'));
+
+                // Mobile/Touch Support
+                card.addEventListener('touchstart', handleTouchStart, { passive: false });
+                card.addEventListener('touchmove', handleTouchMove, { passive: false });
+                card.addEventListener('touchend', handleTouchEnd);
+
+                itemBank.appendChild(card);
+            });
+        }
+
+        // Drag and Drop Core Logic (Desktop)
+        zones.forEach(zone => {
+            zone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                zone.classList.add('drag-over');
+            });
+
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+
+            zone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                zone.classList.remove('drag-over');
+                const draggable = document.querySelector('.dragging');
+                if (draggable) zone.appendChild(draggable);
+            });
+        });
+
+        // Also allow dropping back into the item bank
+        itemBank.addEventListener('dragover', (e) => { e.preventDefault(); });
+        itemBank.addEventListener('drop', () => {
+            const draggable = document.querySelector('.dragging');
+            if (draggable) itemBank.appendChild(draggable);
+        });
+
+        // Simple Mobile Touch Implementation Variables
+        let activeTouchElement = null;
+
+        function handleTouchStart(e) {
+            activeTouchElement = e.target;
+            e.target.classList.add('dragging');
+        }
+
+        function handleTouchMove(e) {
+            e.preventDefault(); // Prevents page scrolling while dragging
+            const touch = e.touches[0];
+            const element = activeTouchElement;
+            if(!element) return;
+            
+            element.style.position = 'absolute';
+            element.style.left = `${touch.pageX - 50}px`;
+            element.style.top = `${touch.pageY - 20}px`;
+            element.style.zIndex = '1000';
+        }
+
+        function handleTouchEnd(e) {
+            const element = activeTouchElement;
+            if(!element) return;
+
+            element.classList.remove('dragging');
+            element.style.position = 'static';
+            element.style.zIndex = 'auto';
+
+            const touch = e.changedTouches[0];
+            const dropTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+            const zone = dropTarget ? dropTarget.closest('.zone') : null;
+            const bank = dropTarget ? dropTarget.closest('.item-bank') : null;
+
+            if (zone) {
+                zone.appendChild(element);
+            } else if (bank) {
+                bank.appendChild(element);
+            } else {
+                itemBank.appendChild(element); // default back if dropped in dead space
+            }
+            activeTouchElement = null;
+        }
+
+        // Check Answers
+        checkBtn.addEventListener('click', () => {
+            let totalCorrect = 0;
+            const allCards = document.querySelectorAll('.verb-card');
+
+            allCards.forEach(card => {
+                const parentZone = card.parentElement;
+                const correctAnswer = card.getAttribute('data-answer');
+
+                if (parentZone.classList.contains('zone')) {
+                    const currentZoneType = parentZone.getAttribute('data-type');
+                    if (currentZoneType === correctAnswer) {
+                        card.className = 'verb-card correct';
+                        totalCorrect++;
+                    } else {
+                        card.className = 'verb-card incorrect';
+                    }
+                } else {
+                    card.className = 'verb-card'; // Not answered
+                }
+            });
+
+            scoreMsg.textContent = `You got ${totalCorrect} out of ${verbs.length} correct!`;
+        });
+
+        // Reset Game
+        resetBtn.addEventListener('click', initGame);
+
+        // Run on load
+        initGame();
+    </script>
+</body>
+</html>
